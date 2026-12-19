@@ -5,8 +5,8 @@ export const formWeight = (maps: number) => maps / (maps + 10);
 export function calculateWinProbability(a: Team, b: Team, aMaps = 24, bMaps = 24) {
   const aForm = a.form.length ? a.form.filter(x => x === "W").length / a.form.length : .5;
   const bForm = b.form.length ? b.form.filter(x => x === "W").length / b.form.length : .5;
-  const aScore = aForm * formWeight(aMaps) * opponentStrength(b.rank) + (1 - formWeight(aMaps)) * (1 / Math.max(a.rank, 1));
-  const bScore = bForm * formWeight(bMaps) * opponentStrength(a.rank) + (1 - formWeight(bMaps)) * (1 / Math.max(b.rank, 1));
+  const aScore = aForm * formWeight(aMaps) * opponentStrength(b.rank) + (1 - formWeight(aMaps)) * (a.rank >= 99 ? 0.5 : 1 / Math.max(a.rank, 1));
+  const bScore = bForm * formWeight(bMaps) * opponentStrength(a.rank) + (1 - formWeight(bMaps)) * (b.rank >= 99 ? 0.5 : 1 / Math.max(b.rank, 1));
   return Math.round((aScore / (aScore + bScore)) * 100);
 }
 
