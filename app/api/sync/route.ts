@@ -27,5 +27,40 @@ export async function POST(request: NextRequest) {
     const { error: predictionError } = await supabase.from("predictions").upsert(predictions, { onConflict: "match_id", ignoreDuplicates: false });
     if (predictionError) return NextResponse.json({ error: predictionError.message }, { status: 502 });
   }
-  return NextResponse.json({ ok: true, teams: payload.teams.length, matches: payload.matches.length, predictions: predictions.length });
+  const { data: settings } = await supabase.from("betting_settings").select("default_stake, default_odds").limit(1).maybeSingle();
+  const stake = Number(settings?.default_stake ?? 5);
+  const odds = Number(settings?.default_odds ?? 1.9);
+  const matchIds = (rows ?? []).map(row => String((row as Record<string, unknown>).id));
+  const { data: existingBets } = matchIds.length ? await supabase.from("simulated_bets").select("id, match_id, status").in("match_id", matchIds) : { data: [] };
+  const existing = new Map((existingBets ?? []).map(bet => [String(bet.match_id), bet]));
+  const newBets = (rows ?? []).flatMap(raw => {
+    const row = raw as Record<string, unknown>;
+    const matchId = String(row.id);
+    if (existing.has(matchId)) return [];
+    const prediction = (Array.isArray(row.predictions) ? row.predictions[0] : row.predictions) as Record<string, unknown> | null;
+    if (!prediction?.winner_pick) return [];
+    const completed = row.status === "completed" && row.score_a !== null && row.score_b !== null;
+    const teamA = row.team_a as { name?: string };
+    const teamB = row.team_b as { name?: string };
+    const winner = Number(row.score_a) > Number(row.score_b) ? teamA.name : teamB.name;
+    const won = completed && String(prediction.winner_pick) === String(winner);
+    return [{ match_id: matchId, prediction_id: prediction.id, selection: String(prediction.winner_pick), stake, odds, status: completed ? (won ? "won" : "lost") : "pending", pnl: completed ? (won ? stake * (odds - 1) : -stake) : 0, balance_before: 100, settled_at: completed ? new Date().toISOString() : null }];
+  });
+  if (newBets.length) {
+    const { error: betError } = await supabase.from("simulated_bets").insert(newBets);
+    if (betError) return NextResponse.json({ error: betError.message }, { status: 502 });
+  }
+  const pendingIds = (rows ?? []).flatMap(raw => {
+    const row = raw as Record<string, unknown>;
+    const bet = existing.get(String(row.id));
+    if (!bet || bet.status !== "pending" || row.status !== "completed" || row.score_a === null || row.score_b === null) return [];
+    const prediction = (Array.isArray(row.predictions) ? row.predictions[0] : row.predictions) as Record<string, unknown> | null;
+    const teamA = row.team_a as { name?: string };
+    const teamB = row.team_b as { name?: string };
+    const winner = Number(row.score_a) > Number(row.score_b) ? teamA.name : teamB.name;
+    const won = String(prediction?.winner_pick) === String(winner);
+    return [{ id: bet.id, status: won ? "won" : "lost", pnl: won ? stake * (odds - 1) : -stake, settled_at: new Date().toISOString() }];
+  });
+  await Promise.all(pendingIds.map(bet => supabase.from("simulated_bets").update({ status: bet.status, pnl: bet.pnl, settled_at: bet.settled_at }).eq("id", bet.id)));
+  return NextResponse.json({ ok: true, teams: payload.teams.length, matches: payload.matches.length, predictions: predictions.length, bets: newBets.length, settled: pendingIds.length });
 }
