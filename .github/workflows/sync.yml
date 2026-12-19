@@ -10,10 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Skip repository push
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !contains(github.event.head_commit.message, '[run-sync]')
         run: echo "Sync runs on schedule or manual dispatch only."
       - name: Call sync endpoint
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' || contains(github.event.head_commit.message, '[run-sync]')
         env:
           APP_URL: ${{ secrets.APP_URL }}
           SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
