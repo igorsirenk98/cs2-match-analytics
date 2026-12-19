@@ -11,15 +11,33 @@ export async function POST(request: NextRequest) {
   const payload = await fetchCS2Matches(supabase);
   const { data: rows, error: matchError } = await supabase.from("matches").select("id, external_id, start_time, status, team_a_id, team_b_id, team_a:teams!matches_team_a_id_fkey(*), team_b:teams!matches_team_b_id_fkey(*), predictions(*)").in("external_id", payload.matches.map(match => match.external_id));
   if (matchError) return NextResponse.json({ error: matchError.message }, { status: 502 });
+  const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
+  const { data: recentRows } = await supabase.from("matches").select("team_a_id, team_b_id, score_a, score_b, status, start_time").eq("status", "completed").gte("start_time", cutoff);
+  const signals = new Map<string, { form: string[]; maps: number; rank: number }>();
+  const addSignal = (teamId: string, won: boolean) => {
+    const signal = signals.get(teamId) ?? { form: [], maps: 0, rank: 99 };
+    signal.form.push(won ? "W" : "L");
+    signal.maps += 3;
+    const winRate = signal.form.filter(result => result === "W").length / signal.form.length;
+    signal.rank = Math.max(1, Math.min(99, Math.round(1 + (1 - winRate) * 98)));
+    signals.set(teamId, signal);
+  };
+  for (const match of recentRows ?? []) {
+    if (match.score_a === null || match.score_b === null) continue;
+    addSignal(String(match.team_a_id), Number(match.score_a) > Number(match.score_b));
+    addSignal(String(match.team_b_id), Number(match.score_b) > Number(match.score_a));
+  }
   const predictions = (rows ?? []).flatMap((raw) => {
     const row = raw as Record<string, unknown>;
     const existing = (Array.isArray(row.predictions) ? row.predictions[0] : row.predictions) as { is_locked?: boolean } | null;
     if (existing?.is_locked) return [];
     const teamA = row.team_a as { id: string; name: string; short_name: string; world_rank: number; roster?: string[] };
     const teamB = row.team_b as { id: string; name: string; short_name: string; world_rank: number; roster?: string[] };
-    const a = { id: teamA.id, name: teamA.name, shortName: teamA.short_name, rank: teamA.world_rank, color: "#c7f36b", form: [], maps: {}, roster: teamA.roster ?? [] };
-    const b = { id: teamB.id, name: teamB.name, shortName: teamB.short_name, rank: teamB.world_rank, color: "#63e6d7", form: [], maps: {}, roster: teamB.roster ?? [] };
-    const probabilityA = calculateWinProbability(a, b);
+    const signalA = signals.get(teamA.id) ?? { form: [], maps: 24, rank: teamA.world_rank ?? 99 };
+    const signalB = signals.get(teamB.id) ?? { form: [], maps: 24, rank: teamB.world_rank ?? 99 };
+    const a = { id: teamA.id, name: teamA.name, shortName: teamA.short_name, rank: signalA.rank, color: "#c7f36b", form: signalA.form, maps: {}, roster: teamA.roster ?? [] };
+    const b = { id: teamB.id, name: teamB.name, shortName: teamB.short_name, rank: signalB.rank, color: "#63e6d7", form: signalB.form, maps: {}, roster: teamB.roster ?? [] };
+    const probabilityA = calculateWinProbability(a, b, signalA.maps, signalB.maps);
     const locked = new Date(String(row.start_time)).getTime() <= Date.now();
     return [{ match_id: row.id, is_locked: locked, probability_a: probabilityA, probability_b: 100 - probabilityA, score_pick: scoreFromProbability(probabilityA, 0), winner_pick: probabilityA >= 50 ? a.name : b.name, has_roster_change: false }];
   });
