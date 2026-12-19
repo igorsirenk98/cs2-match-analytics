@@ -1,0 +1,31 @@
+import { NextRequest, NextResponse } from "next/server";
+import { hasSupabase, supabase } from "../../../lib/supabase";
+
+export const runtime = "nodejs";
+export async function POST(request: NextRequest) {
+  const auth = request.headers.get("authorization");
+  if (!process.env.SYNC_SECRET || auth !== `Bearer ${process.env.SYNC_SECRET}`) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!hasSupabase || !supabase) return NextResponse.json({ ok: true, mode: "mock", message: "Supabase is not configured; no external data synced." });
+  const { fetchCS2Matches } = await import("../../../lib/cs2-adapter");
+  const { calculateWinProbability, scoreFromProbability } = await import("../../../lib/predictions");
+  const payload = await fetchCS2Matches(supabase);
+  const { data: rows, error: matchError } = await supabase.from("matches").select("id, external_id, start_time, status, team_a_id, team_b_id, team_a:teams!matches_team_a_id_fkey(*), team_b:teams!matches_team_b_id_fkey(*), predictions(*)").in("external_id", payload.matches.map(match => match.external_id));
+  if (matchError) return NextResponse.json({ error: matchError.message }, { status: 502 });
+  const predictions = (rows ?? []).flatMap((raw) => {
+    const row = raw as Record<string, unknown>;
+    const existing = (Array.isArray(row.predictions) ? row.predictions[0] : row.predictions) as { is_locked?: boolean } | null;
+    if (existing?.is_locked) return [];
+    const teamA = row.team_a as { id: string; name: string; short_name: string; world_rank: number; roster?: string[] };
+    const teamB = row.team_b as { id: string; name: string; short_name: string; world_rank: number; roster?: string[] };
+    const a = { id: teamA.id, name: teamA.name, shortName: teamA.short_name, rank: teamA.world_rank, color: "#c7f36b", form: [], maps: {}, roster: teamA.roster ?? [] };
+    const b = { id: teamB.id, name: teamB.name, shortName: teamB.short_name, rank: teamB.world_rank, color: "#63e6d7", form: [], maps: {}, roster: teamB.roster ?? [] };
+    const probabilityA = calculateWinProbability(a, b);
+    const locked = new Date(String(row.start_time)).getTime() <= Date.now();
+    return [{ match_id: row.id, is_locked: locked, probability_a: probabilityA, probability_b: 100 - probabilityA, score_pick: scoreFromProbability(probabilityA, 0), winner_pick: probabilityA >= 50 ? a.name : b.name, has_roster_change: false }];
+  });
+  if (predictions.length) {
+    const { error: predictionError } = await supabase.from("predictions").upsert(predictions, { onConflict: "match_id", ignoreDuplicates: false });
+    if (predictionError) return NextResponse.json({ error: predictionError.message }, { status: 502 });
+  }
+  return NextResponse.json({ ok: true, teams: payload.teams.length, matches: payload.matches.length, predictions: predictions.length });
+}

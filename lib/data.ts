@@ -1,0 +1,49 @@
+import { mockDashboard } from "./mock-data";
+import { hasSupabase, supabase } from "./supabase";
+import { DashboardData } from "./types";
+
+export async function getDashboardData(): Promise<DashboardData> {
+  if (!hasSupabase || !supabase) return mockDashboard;
+  const { data, error } = await supabase.from("matches").select("*, team_a:teams!matches_team_a_id_fkey(*), team_b:teams!matches_team_b_id_fkey(*), predictions(*)").order("start_time", { ascending: true });
+  if (error || !data?.length) return mockDashboard;
+  const normalizeTeam = (team: Record<string, unknown>) => ({
+    id: String(team.id ?? team.external_id),
+    name: String(team.name ?? "Unknown team"),
+    shortName: String(team.short_name ?? "TEAM"),
+    rank: Number(team.world_rank ?? 99),
+    color: "#c7f36b",
+    form: [],
+    maps: (team.map_stats as Record<string, number> | null) ?? {},
+    roster: (team.roster as string[] | null) ?? [],
+  });
+  const matches = data.map((row) => {
+    const raw = row as Record<string, unknown>;
+    const teamA = normalizeTeam(raw.team_a as Record<string, unknown>);
+    const teamB = normalizeTeam(raw.team_b as Record<string, unknown>);
+    const scoreA = raw.score_a as number | null;
+    const scoreB = raw.score_b as number | null;
+    const prediction = (Array.isArray(raw.predictions) ? raw.predictions[0] : raw.predictions) as Record<string, unknown> | null;
+    const completed = raw.status === "completed";
+    return {
+      id: String(raw.id ?? raw.external_id),
+      startTime: String(raw.start_time),
+      status: completed ? "completed" as const : "upcoming" as const,
+      event: String(raw.event ?? "CS2 match"),
+      format: (String(raw.format ?? "BO3") as "BO3"),
+      teamA,
+      teamB,
+      probabilities: { a: Number(prediction?.probability_a ?? 50), b: Number(prediction?.probability_b ?? 50) },
+      scorePick: String(prediction?.score_pick ?? "—"),
+      scoreActual: scoreA !== null && scoreB !== null ? `${scoreA}:${scoreB}` : undefined,
+      winnerPick: String(prediction?.winner_pick ?? "—"),
+      hasRosterChange: Boolean(prediction?.has_roster_change),
+      lowSample: false,
+      isLocked: Boolean(prediction?.is_locked ?? completed),
+      mapStats: [],
+      winnerCorrect: typeof prediction?.is_winner_correct === "boolean" ? prediction.is_winner_correct : undefined,
+      scoreCorrect: typeof prediction?.is_score_correct === "boolean" ? prediction.is_score_correct : undefined,
+      brierScore: typeof prediction?.brier_score === "number" ? prediction.brier_score : undefined,
+    };
+  });
+  return { generatedAt: new Date().toISOString(), matches };
+}
