@@ -42,8 +42,7 @@ export async function POST(request: NextRequest) {
     const completed = row.status === "completed" && row.score_a !== null && row.score_b !== null;
     const teamA = row.team_a as { name?: string };
     const teamB = row.team_b as { name?: string };
-    const winner = Number(row.score_a) > Number(row.score_b) ? teamA.name : teamB.name;
-    const won = completed && String(prediction.winner_pick) === String(winner);
+    const won = completed && ((String(prediction.winner_pick) === String(teamA.name) && Number(row.score_a) > Number(row.score_b)) || (String(prediction.winner_pick) === String(teamB.name) && Number(row.score_b) > Number(row.score_a)));
     return [{ match_id: matchId, prediction_id: prediction.id, selection: String(prediction.winner_pick), stake, odds, status: completed ? (won ? "won" : "lost") : "pending", pnl: completed ? (won ? stake * (odds - 1) : -stake) : 0, balance_before: 100, settled_at: completed ? new Date().toISOString() : null }];
   });
   if (newBets.length) {
@@ -57,8 +56,7 @@ export async function POST(request: NextRequest) {
     const prediction = (Array.isArray(row.predictions) ? row.predictions[0] : row.predictions) as Record<string, unknown> | null;
     const teamA = row.team_a as { name?: string };
     const teamB = row.team_b as { name?: string };
-    const winner = Number(row.score_a) > Number(row.score_b) ? teamA.name : teamB.name;
-    const won = String(prediction?.winner_pick) === String(winner);
+    const won = (String(prediction?.winner_pick) === String(teamA.name) && Number(row.score_a) > Number(row.score_b)) || (String(prediction?.winner_pick) === String(teamB.name) && Number(row.score_b) > Number(row.score_a));
     return [{ id: bet.id, status: won ? "won" : "lost", pnl: won ? stake * (odds - 1) : -stake, settled_at: new Date().toISOString() }];
   });
   await Promise.all(pendingIds.map(bet => supabase!.from("simulated_bets").update({ status: bet.status, pnl: bet.pnl, settled_at: bet.settled_at }).eq("id", bet.id)));
