@@ -18,4 +18,4 @@ jobs:
           APP_URL: ${{ secrets.APP_URL }}
           SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
         run: >-
-          curl --fail-with-body -X POST "$APP_URL/api/sync" -H "Authorization: Bearer $SYNC_SECRET"
+          curl --location --fail-with-body --max-time 60 -X POST "$APP_URL/api/sync" -H "Authorization: Bearer $SYNC_SECRET"
