@@ -12,7 +12,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   ]);
   if (error) throw new Error(`Failed to load dashboard data: ${error.message}`);
   const normalizeTeam = (team: Record<string, unknown>) => ({ id: String(team.id ?? team.external_id), name: String(team.name ?? "Unknown team"), shortName: String(team.short_name ?? "TEAM"), rank: Number(team.world_rank ?? 99), color: "#c7f36b", form: [], maps: (team.map_stats as Record<string, number> | null) ?? {}, roster: (team.roster as string[] | null) ?? [] });
-  const recentByTeam = new Map<string, { team: "a" | "b"; opponent: string; result: "W" | "L"; score: string; startTime: string }[]>();
+  const recentByTeam = new Map<string, { opponent: string; result: "W" | "L"; score: string; startTime: string }[]>();
   for (const recent of recentRows ?? []) {
     const item = recent as Record<string, unknown>;
     if (item.score_a === null || item.score_b === null) continue;
