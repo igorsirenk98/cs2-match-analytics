@@ -1,9 +1,8 @@
-import { mockDashboard } from "./mock-data";
 import { hasSupabase, supabase } from "./supabase";
 import { DashboardData, SimulatedBet } from "./types";
 
 export async function getDashboardData(): Promise<DashboardData> {
-  if (!hasSupabase || !supabase) return mockDashboard;
+  if (!hasSupabase || !supabase) throw new Error("Supabase is not configured. Configure NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
   const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
   const [{ data, error }, { data: rawBets }, { data: settings }, { data: recentRows }] = await Promise.all([
     supabase.from("matches").select("*, team_a:teams!matches_team_a_id_fkey(*), team_b:teams!matches_team_b_id_fkey(*), predictions(*)").order("start_time", { ascending: true }),
@@ -11,7 +10,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     supabase.from("betting_settings").select("starting_balance").limit(1).maybeSingle(),
     supabase.from("matches").select("id, start_time, score_a, score_b, team_a_id, team_b_id, team_a:teams!matches_team_a_id_fkey(name), team_b:teams!matches_team_b_id_fkey(name)").eq("status", "completed").gte("start_time", cutoff).order("start_time", { ascending: false }).limit(300),
   ]);
-  if (error || !data?.length) return mockDashboard;
+  if (error) throw new Error(`Failed to load dashboard data: ${error.message}`);
   const normalizeTeam = (team: Record<string, unknown>) => ({ id: String(team.id ?? team.external_id), name: String(team.name ?? "Unknown team"), shortName: String(team.short_name ?? "TEAM"), rank: Number(team.world_rank ?? 99), color: "#c7f36b", form: [], maps: (team.map_stats as Record<string, number> | null) ?? {}, roster: (team.roster as string[] | null) ?? [] });
   const recentByTeam = new Map<string, { team: "a" | "b"; opponent: string; result: "W" | "L"; score: string; startTime: string }[]>();
   for (const recent of recentRows ?? []) {
