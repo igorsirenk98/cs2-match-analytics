@@ -20,4 +20,4 @@ export const mockDashboard: DashboardData = { generatedAt: new Date().toISOStrin
   completed("m6", 6, "ESL Pro League S20", mouz, liquid, "MOUZ", "2:0", true, true, .16),
   completed("m7", 9, "PGL Major Qualifier", g2, navi, "G2", "1:2", false, false, .51),
   completed("m8", 14, "BLAST Open", spirit, vitality, "TS", "2:0", true, false, .24),
-] };
+], bets: [], startingBalance: 100 };
