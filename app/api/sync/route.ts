@@ -61,6 +61,6 @@ export async function POST(request: NextRequest) {
     const won = String(prediction?.winner_pick) === String(winner);
     return [{ id: bet.id, status: won ? "won" : "lost", pnl: won ? stake * (odds - 1) : -stake, settled_at: new Date().toISOString() }];
   });
-  await Promise.all(pendingIds.map(bet => supabase.from("simulated_bets").update({ status: bet.status, pnl: bet.pnl, settled_at: bet.settled_at }).eq("id", bet.id)));
+  await Promise.all(pendingIds.map(bet => supabase!.from("simulated_bets").update({ status: bet.status, pnl: bet.pnl, settled_at: bet.settled_at }).eq("id", bet.id)));
   return NextResponse.json({ ok: true, teams: payload.teams.length, matches: payload.matches.length, predictions: predictions.length, bets: newBets.length, settled: pendingIds.length });
 }
