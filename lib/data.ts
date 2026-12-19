@@ -21,10 +21,10 @@ export async function getDashboardData(): Promise<DashboardData> {
     const aWon = Number(item.score_a) > Number(item.score_b);
     const score = `${item.score_a}:${item.score_b}`;
     const aList = recentByTeam.get(String(item.team_a_id)) ?? [];
-    aList.push({ team: "a", opponent: String(teamB?.name ?? "Unknown"), result: aWon ? "W" : "L", score, startTime: String(item.start_time) });
+    aList.push({ opponent: String(teamB?.name ?? "Unknown"), result: aWon ? "W" : "L", score, startTime: String(item.start_time) });
     recentByTeam.set(String(item.team_a_id), aList);
     const bList = recentByTeam.get(String(item.team_b_id)) ?? [];
-    bList.push({ team: "b", opponent: String(teamA?.name ?? "Unknown"), result: aWon ? "L" : "W", score: `${item.score_b}:${item.score_a}`, startTime: String(item.start_time) });
+    bList.push({ opponent: String(teamA?.name ?? "Unknown"), result: aWon ? "L" : "W", score: `${item.score_b}:${item.score_a}`, startTime: String(item.start_time) });
     recentByTeam.set(String(item.team_b_id), bList);
   }
   const matches = data.map((row) => {
@@ -34,7 +34,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     const scoreA = raw.score_a as number | null;
     const scoreB = raw.score_b as number | null;
     const prediction = (Array.isArray(raw.predictions) ? raw.predictions[0] : raw.predictions) as Record<string, unknown> | null;
-    return { id: String(raw.id ?? raw.external_id), startTime: String(raw.start_time), status: raw.status === "completed" ? "completed" as const : "upcoming" as const, event: String(raw.event ?? "CS2 match"), format: String(raw.format ?? "BO3") as "BO3", teamA, teamB, probabilities: { a: Number(prediction?.probability_a ?? 50), b: Number(prediction?.probability_b ?? 50) }, scorePick: String(prediction?.score_pick ?? "—"), scoreActual: scoreA !== null && scoreB !== null ? `${scoreA}:${scoreB}` : undefined, winnerPick: String(prediction?.winner_pick ?? "—"), hasRosterChange: Boolean(prediction?.has_roster_change), lowSample: false, isLocked: Boolean(prediction?.is_locked ?? raw.status === "completed"), mapStats: [], recentMatches: [...(recentByTeam.get(String(raw.team_a_id)) ?? []), ...(recentByTeam.get(String(raw.team_b_id)) ?? [])], winnerCorrect: typeof prediction?.is_winner_correct === "boolean" ? prediction.is_winner_correct : undefined, scoreCorrect: typeof prediction?.is_score_correct === "boolean" ? prediction.is_score_correct : undefined, brierScore: typeof prediction?.brier_score === "number" ? prediction.brier_score : undefined };
+    return { id: String(raw.id ?? raw.external_id), startTime: String(raw.start_time), status: raw.status === "completed" ? "completed" as const : "upcoming" as const, event: String(raw.event ?? "CS2 match"), format: String(raw.format ?? "BO3") as "BO3", teamA, teamB, probabilities: { a: Number(prediction?.probability_a ?? 50), b: Number(prediction?.probability_b ?? 50) }, scorePick: String(prediction?.score_pick ?? "—"), scoreActual: scoreA !== null && scoreB !== null ? `${scoreA}:${scoreB}` : undefined, winnerPick: String(prediction?.winner_pick ?? "—"), hasRosterChange: Boolean(prediction?.has_roster_change), lowSample: false, isLocked: Boolean(prediction?.is_locked ?? raw.status === "completed"), mapStats: [], recentMatches: { a: recentByTeam.get(String(raw.team_a_id)) ?? [], b: recentByTeam.get(String(raw.team_b_id)) ?? [] }, winnerCorrect: typeof prediction?.is_winner_correct === "boolean" ? prediction.is_winner_correct : undefined, scoreCorrect: typeof prediction?.is_score_correct === "boolean" ? prediction.is_score_correct : undefined, brierScore: typeof prediction?.brier_score === "number" ? prediction.brier_score : undefined };
   });
   const bets: SimulatedBet[] = (rawBets ?? []).map((bet) => ({ id: String(bet.id), matchId: String(bet.match_id), placedAt: String(bet.placed_at), selection: String(bet.selection), stake: Number(bet.stake), odds: Number(bet.odds), status: bet.status, pnl: Number(bet.pnl), balanceBefore: Number(bet.balance_before), balanceAfter: bet.balance_after === null ? undefined : Number(bet.balance_after), settledAt: bet.settled_at ? String(bet.settled_at) : undefined }));
   return { generatedAt: new Date().toISOString(), matches, bets, startingBalance: Number(settings?.starting_balance ?? 100) };
