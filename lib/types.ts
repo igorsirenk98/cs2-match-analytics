@@ -1,3 +1,4 @@
 export type Team = { id: string; name: string; shortName: string; rank: number; color: string; form: string[]; maps: Record<string, number>; roster: string[] };
 export type Match = { id: string; startTime: string; status: "upcoming" | "completed"; event: string; format: "BO3"; teamA: Team; teamB: Team; probabilities: { a: number; b: number }; scorePick: string; scoreActual?: string; winnerPick: string; hasRosterChange: boolean; lowSample: boolean; isLocked: boolean; mapStats: { map: string; a: number; b: number; played: number }[]; winnerCorrect?: boolean; scoreCorrect?: boolean; brierScore?: number };
-export type DashboardData = { matches: Match[]; generatedAt: string };
+export type SimulatedBet = { id: string; matchId: string; placedAt: string; selection: string; stake: number; odds: number; status: "pending" | "won" | "lost" | "void"; pnl: number; balanceBefore: number; balanceAfter?: number; settledAt?: string };
+export type DashboardData = { matches: Match[]; bets: SimulatedBet[]; startingBalance: number; generatedAt: string };
