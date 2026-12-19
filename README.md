@@ -13,3 +13,4 @@ npm run dev
 
 `POST /api/sync` принимает только `Authorization: Bearer ${SYNC_SECRET}`. Команды и матчи синхронизируются строгим UPSERT по `external_id`; vendor-specific CS2 интеграция изолирована в `lib/cs2-adapter.ts`. GitHub Actions запускает endpoint в 08:15 и 20:15 UTC.
 
+
