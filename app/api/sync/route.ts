@@ -18,8 +18,6 @@ export async function POST(request: NextRequest) {
     const signal = signals.get(teamId) ?? { form: [], maps: 0, rank: 99 };
     signal.form.push(won ? "W" : "L");
     signal.maps += 3;
-    const winRate = signal.form.filter(result => result === "W").length / signal.form.length;
-    signal.rank = Math.max(1, Math.min(99, Math.round(1 + (1 - winRate) * 98)));
     signals.set(teamId, signal);
   };
   for (const match of recentRows ?? []) {
