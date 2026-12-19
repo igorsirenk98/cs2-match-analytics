@@ -1,5 +1,7 @@
 name: Sync CS2 data
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "15 8,20 * * *"
   workflow_dispatch: {}
@@ -7,7 +9,11 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
+      - name: Skip repository push
+        if: github.event_name == 'push'
+        run: echo "Sync runs on schedule or manual dispatch only."
       - name: Call sync endpoint
+        if: github.event_name != 'push'
         env:
           APP_URL: ${{ secrets.APP_URL }}
           SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
