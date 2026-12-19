@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   const auth = request.headers.get("authorization");
   if (!process.env.SYNC_SECRET || auth !== `Bearer ${process.env.SYNC_SECRET}`) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (!hasSupabase || !supabase) return NextResponse.json({ ok: true, mode: "mock", message: "Supabase is not configured; no external data synced." });
+  if (!hasSupabase || !supabase) return NextResponse.json({ error: "Supabase is not configured" }, { status: 503 });
   const { fetchCS2Matches } = await import("../../../lib/cs2-adapter");
   const { calculateWinProbability, scoreFromProbability } = await import("../../../lib/predictions");
   const payload = await fetchCS2Matches(supabase);
