@@ -7,7 +7,10 @@ type MatchForOdds = { external_id: string; start_time: string; team_a?: { name?:
 
 const normalize = (value: string) => value.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
 
-const toDecimal = (price: number, priceDecimal?: number) => {\n  if (typeof priceDecimal === "number" && priceDecimal > 1) return priceDecimal;\n  return price > 0 ? 1 + price / 100 : price < 0 ? 1 + 100 / Math.abs(price) : price;\n};
+const toDecimal = (price: number, priceDecimal?: number) => {
+  if (typeof priceDecimal === "number" && priceDecimal > 1) return priceDecimal;
+  return price > 0 ? 1 + price / 100 : price < 0 ? 1 + 100 / Math.abs(price) : price;
+};
 
 const sameTeam = (left: string, right: string) => {
   const a = normalize(left);
