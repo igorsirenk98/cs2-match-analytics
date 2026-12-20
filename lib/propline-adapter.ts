@@ -1,4 +1,4 @@
-type PropLineOutcome = { name?: string; price?: number };
+type PropLineOutcome = { name?: string; price?: number; price_decimal?: number };
 type PropLineMarket = { key?: string; outcomes?: PropLineOutcome[] };
 type PropLineBookmaker = { markets?: PropLineMarket[] };
 type PropLineEvent = { home_team?: string; away_team?: string; commence_time?: string; bookmakers?: PropLineBookmaker[] };
@@ -7,7 +7,7 @@ type MatchForOdds = { external_id: string; start_time: string; team_a?: { name?:
 
 const normalize = (value: string) => value.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
 
-const toDecimal = (price: number) => price > 0 ? 1 + price / 100 : price < 0 ? 1 + 100 / Math.abs(price) : price;
+const toDecimal = (price: number, priceDecimal?: number) => {\n  if (typeof priceDecimal === "number" && priceDecimal > 1) return priceDecimal;\n  return price > 0 ? 1 + price / 100 : price < 0 ? 1 + 100 / Math.abs(price) : price;\n};
 
 const sameTeam = (left: string, right: string) => {
   const a = normalize(left);
@@ -43,7 +43,7 @@ export async function fetchPropLineOdds(matches: MatchForOdds[]) {
       const market = (bookmaker.markets ?? []).find(item => item.key === "h2h");
       for (const outcome of market?.outcomes ?? []) {
         if (typeof outcome.price !== "number") continue;
-        const decimal = toDecimal(outcome.price);
+        const decimal = toDecimal(outcome.price, outcome.price_decimal);
         if (sameTeam(outcome.name ?? "", event.home_team!)) best.home = Math.max(best.home, decimal);
         if (sameTeam(outcome.name ?? "", event.away_team!)) best.away = Math.max(best.away, decimal);
       }
