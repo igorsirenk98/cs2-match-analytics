@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
   const stake = Number(settings?.default_stake ?? 5);
   const odds = Number(settings?.default_odds ?? 1.9);
   const matchIds = (rows ?? []).map(row => String((row as Record<string, unknown>).id));
-  const { data: existingBets } = matchIds.length ? await supabase.from("simulated_bets").select("id, match_id, status").in("match_id", matchIds) : { data: [] };
+  const { data: existingBets } = matchIds.length ? await supabase.from("simulated_bets").select("id, match_id, status, stake, odds").in("match_id", matchIds) : { data: [] };
   const existing = new Map((existingBets ?? []).map(bet => [String(bet.match_id), bet]));
   const newBets = (rows ?? []).flatMap(raw => {
     const row = raw as Record<string, unknown>;
@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
     const teamA = row.team_a as { name?: string };
     const teamB = row.team_b as { name?: string };
     const won = (String(prediction?.winner_pick) === String(teamA.name) && Number(row.score_a) > Number(row.score_b)) || (String(prediction?.winner_pick) === String(teamB.name) && Number(row.score_b) > Number(row.score_a));
-    return [{ id: bet.id, status: won ? "won" : "lost", pnl: won ? stake * (odds - 1) : -stake, settled_at: new Date().toISOString() }];
+    const betStake = Number((bet as Record<string, unknown>).stake ?? stake);\n    const betOdds = Number((bet as Record<string, unknown>).odds ?? odds);\n    return [{ id: bet.id, status: won ? "won" : "lost", pnl: won ? betStake * (betOdds - 1) : -betStake, settled_at: new Date().toISOString() }];
   });
   await Promise.all(pendingIds.map(bet => supabase!.from("simulated_bets").update({ status: bet.status, pnl: bet.pnl, settled_at: bet.settled_at }).eq("id", bet.id)));
   return NextResponse.json({ ok: true, teams: payload.teams.length, matches: payload.matches.length, predictions: predictions.length, oddsMatches: propLineOdds.size, bets: newBets.length, settled: pendingIds.length });
