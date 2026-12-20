@@ -10,7 +10,7 @@ export async function POST(request: NextRequest) {
   const { fetchPropLineOdds } = await import("../../../lib/propline-adapter");
   const { calculateWinProbability, scoreFromProbability } = await import("../../../lib/predictions");
   const payload = await fetchCS2Matches(supabase);
-  const { data: rows, error: matchError } = await supabase.from("matches").select("id, external_id, start_time, status, team_a_id, team_b_id, team_a:teams!matches_team_a_id_fkey(*), team_b:teams!matches_team_b_id_fkey(*), predictions(*)").in("external_id", payload.matches.map(match => match.external_id));
+  const { data: rows, error: matchError } = await supabase.from("matches").select("id, external_id, start_time, status, score_a, score_b, team_a_id, team_b_id, team_a:teams!matches_team_a_id_fkey(*), team_b:teams!matches_team_b_id_fkey(*), predictions(*)").in("external_id", payload.matches.map(match => match.external_id));
   if (matchError) return NextResponse.json({ error: matchError.message }, { status: 502 });
   const propLineOdds = await fetchPropLineOdds((rows ?? []).map(row => { const item = row as Record<string, unknown>; return { external_id: String(item.external_id), start_time: String(item.start_time), team_a: item.team_a as { name?: string }, team_b: item.team_b as { name?: string } }; }));
   const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
