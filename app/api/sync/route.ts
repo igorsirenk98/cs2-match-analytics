@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
   const newBets = (rows ?? []).flatMap(raw => {
     const row = raw as Record<string, unknown>;
     const matchId = String(row.id);
-    if (existing.has(matchId)) return [];
+    if (existing.has(matchId) || new Date(String(row.start_time)).getTime() <= Date.now()) return [];
     const prediction = (Array.isArray(row.predictions) ? row.predictions[0] : row.predictions) as Record<string, unknown> | null;
     if (!prediction?.winner_pick) return [];
     const completed = row.status === "completed" && row.score_a !== null && row.score_b !== null;
