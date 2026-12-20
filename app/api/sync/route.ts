@@ -7,10 +7,12 @@ export async function POST(request: NextRequest) {
   if (!process.env.SYNC_SECRET || auth !== `Bearer ${process.env.SYNC_SECRET}`) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!hasSupabase || !supabase) return NextResponse.json({ error: "Supabase is not configured" }, { status: 503 });
   const { fetchCS2Matches } = await import("../../../lib/cs2-adapter");
+  const { fetchPropLineOdds } = await import("../../../lib/propline-adapter");
   const { calculateWinProbability, scoreFromProbability } = await import("../../../lib/predictions");
   const payload = await fetchCS2Matches(supabase);
   const { data: rows, error: matchError } = await supabase.from("matches").select("id, external_id, start_time, status, team_a_id, team_b_id, team_a:teams!matches_team_a_id_fkey(*), team_b:teams!matches_team_b_id_fkey(*), predictions(*)").in("external_id", payload.matches.map(match => match.external_id));
   if (matchError) return NextResponse.json({ error: matchError.message }, { status: 502 });
+  const propLineOdds = await fetchPropLineOdds((rows ?? []).map(row => { const item = row as Record<string, unknown>; return { external_id: String(item.external_id), start_time: String(item.start_time), team_a: item.team_a as { name?: string }, team_b: item.team_b as { name?: string } }; }));
   const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
   const { data: recentRows } = await supabase.from("matches").select("team_a_id, team_b_id, score_a, score_b, status, start_time").eq("status", "completed").gte("start_time", cutoff);
   const completedRecent = (recentRows ?? []).filter(match => match.score_a !== null && match.score_b !== null).sort((a, b) => new Date(String(a.start_time)).getTime() - new Date(String(b.start_time)).getTime());
@@ -78,11 +80,14 @@ export async function POST(request: NextRequest) {
     if (existing.has(matchId) || new Date(String(row.start_time)).getTime() <= Date.now()) return [];
     const prediction = (Array.isArray(row.predictions) ? row.predictions[0] : row.predictions) as Record<string, unknown> | null;
     if (!prediction?.winner_pick) return [];
+    const oddsLine = propLineOdds.get(String(row.external_id));
+    if (!oddsLine) return [];
     const completed = row.status === "completed" && row.score_a !== null && row.score_b !== null;
     const teamA = row.team_a as { name?: string };
     const teamB = row.team_b as { name?: string };
+    const selectedOdds = String(prediction.winner_pick) === String(teamA.name) ? oddsLine.teamAOdds : oddsLine.teamBOdds;
     const won = completed && ((String(prediction.winner_pick) === String(teamA.name) && Number(row.score_a) > Number(row.score_b)) || (String(prediction.winner_pick) === String(teamB.name) && Number(row.score_b) > Number(row.score_a)));
-    return [{ match_id: matchId, prediction_id: prediction.id, selection: String(prediction.winner_pick), stake, odds, status: completed ? (won ? "won" : "lost") : "pending", pnl: completed ? (won ? stake * (odds - 1) : -stake) : 0, balance_before: 100, settled_at: completed ? new Date().toISOString() : null }];
+    return [{ match_id: matchId, prediction_id: prediction.id, selection: String(prediction.winner_pick), stake, odds: selectedOdds, status: completed ? (won ? "won" : "lost") : "pending", pnl: completed ? (won ? stake * (odds - 1) : -stake) : 0, balance_before: 100, settled_at: completed ? new Date().toISOString() : null }];
   });
   if (newBets.length) {
     const { error: betError } = await supabase.from("simulated_bets").insert(newBets);
@@ -99,5 +104,5 @@ export async function POST(request: NextRequest) {
     return [{ id: bet.id, status: won ? "won" : "lost", pnl: won ? stake * (odds - 1) : -stake, settled_at: new Date().toISOString() }];
   });
   await Promise.all(pendingIds.map(bet => supabase!.from("simulated_bets").update({ status: bet.status, pnl: bet.pnl, settled_at: bet.settled_at }).eq("id", bet.id)));
-  return NextResponse.json({ ok: true, teams: payload.teams.length, matches: payload.matches.length, predictions: predictions.length, bets: newBets.length, settled: pendingIds.length });
+  return NextResponse.json({ ok: true, teams: payload.teams.length, matches: payload.matches.length, predictions: predictions.length, oddsMatches: propLineOdds.size, bets: newBets.length, settled: pendingIds.length });
 }
